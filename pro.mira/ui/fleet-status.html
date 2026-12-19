@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舰队状态板 · Fleet Status Board</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--background, #0f1216);
+    color: var(--foreground, #e8eaed);
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  h1 small { display: block; font-size: 12px; font-weight: 400; opacity: .65; margin-top: 2px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    background: transparent;
+    color: var(--foreground, #e8eaed);
+    border: 1px solid var(--border, #3a4048);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--primary, #4f8cff); }
+  button.primary { background: var(--primary, #4f8cff); color: #fff; border-color: var(--primary, #4f8cff); }
+  button.primary:hover { filter: brightness(1.1); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { border: 1px solid var(--border, #2a2f36); border-radius: 12px; padding: 14px 16px; }
+  .kpi .label { font-size: 12px; opacity: .65; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .kpi .value .ok { color: #3fb950; }
+  .kpi .value .bad { color: #f85149; }
+  .kpi .sub { font-size: 11px; opacity: .55; margin-top: 2px; }
+  section { margin-bottom: 22px; }
+  h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  h2 .count { font-size: 12px; font-weight: 400; opacity: .6; }
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--border, #2a2f36); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border, #2a2f36); }
+  tr:last-child td { border-bottom: none; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; opacity: .55; font-weight: 600; }
+  td.name { font-weight: 600; white-space: nowrap; }
+  td.role { opacity: .75; font-size: 13px; }
+  td .port { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; opacity: .8; }
+  .pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .4px;
+  }
+  .pill.up { color: #3fb950; background: rgba(63, 185, 80, .12); border: 1px solid rgba(63, 185, 80, .4); }
+  .pill.down { color: #f85149; background: rgba(248, 81, 73, .12); border: 1px solid rgba(248, 81, 73, .4); }
+  td.check { font-size: 12px; opacity: .6; white-space: nowrap; }
+  footer { margin-top: 6px; font-size: 11px; opacity: .5; }
+  footer .dot { margin: 0 6px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: var(--foreground, #e8eaed);
+    color: var(--background, #0f1216);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .25s;
+    pointer-events: none;
+    z-index: 30;
+  }
+  .toast.show { opacity: 1; }
+
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, .55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+  }
+  .overlay.show { display: flex; }
+  .sheet {
+    width: 100%;
+    max-width: 640px;
+    max-height: 82vh;
+    background: var(--background, #14181f);
+    border: 1px solid var(--border, #3a4048);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sheet h3 { margin: 0; font-size: 15px; }
+  .sheet p { margin: 0; font-size: 12px; opacity: .65; }
+  textarea {
+    width: 100%;
+    min-height: 300px;
+    resize: vertical;
+    background: rgba(127, 127, 127, .08);
+    color: var(--foreground, #e8eaed);
+    border: 1px solid var(--border, #3a4048);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .sheet .actions { justify-content: flex-end; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>舰队状态板 <small>Fleet Status Board · 黑苹果舰队（脱敏示例数据）</small></h1>
+    <div class="actions">
+      <button id="btn-mark" class="primary" type="button">标记已巡检 · Mark checked now</button>
+      <button id="btn-edit" type="button">编辑快照 · Edit snapshot</button>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">节点在线 · Nodes online</div><div class="value" id="kpi-nodes">–</div><div class="sub" id="kpi-nodes-sub"></div></div>
+    <div class="kpi"><div class="label">服务在线 · Services up</div><div class="value" id="kpi-services">–</div><div class="sub" id="kpi-services-sub"></div></div>
+    <div class="kpi"><div class="label">最近巡检 · Last check</div><div class="value" id="kpi-last" style="font-size:16px;line-height:1.9">–</div><div class="sub" id="kpi-last-sub"></div></div>
+  </div>
+
+  <section>
+    <h2>服务器节点 · Nodes <span class="count" id="nodes-count"></span></h2>
+    <table>
+      <thead><tr><th>节点</th><th>角色 · Role</th><th>状态</th><th>最近巡检</th></tr></thead>
+      <tbody id="nodes-body"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>线上服务 · Web services <span class="count" id="services-count"></span></h2>
+    <table>
+      <thead><tr><th>服务</th><th>端口</th><th>状态</th><th>最近巡检</th></tr></thead>
+      <tbody id="services-body"></tbody>
+    </table>
+  </section>
+
+  <footer>
+    数据已脱敏：IP 以 100.x.x.x 占位，不含任何密钥 / Token<span class="dot">·</span>
+    快照存储于插件本地 storage（key: <code>fleet-data</code>）
+  </footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <h3>编辑快照 · Edit snapshot</h3>
+    <p>直接修改下方 JSON 并保存，将写回插件本地存储。status 取 ONLINE / OFFLINE（节点）或 UP / DOWN（服务）。改坏格式会拒绝保存。</p>
+    <textarea id="edit-area" spellcheck="false"></textarea>
+    <div class="actions">
+      <button id="btn-cancel" type="button">取消</button>
+      <button id="btn-save" class="primary" type="button">保存快照</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORE_KEY = "fleet-data";
+
+  /* 脱敏快照：来自真实舰队台账（FLEET_ASSETS），IP 全部占位，无密钥。altare-sg 离线。 */
+  var SNAPSHOT = {
+    updatedAt: "2026-12-19T18:45:27+08:00",
+    source: "sanitized-fleet-assets",
+    nodes: [
+      { name: "tencent-hermes", role: "腾讯云主力 · Hermes / Fleet HQ / Beszel / Uptime-Kuma", status: "ONLINE", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "tencent-vps2", role: "腾讯云业务 · AIHOT / 公众号导出 / n8n / CookieCloud", status: "ONLINE", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "vps-antigravity", role: "海外网关 · LiteLLM :4000 / SearXNG :8089 / Gatus :8088 / Beszel :8090", status: "ONLINE", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "huawei-sg", role: "华为云新加坡 · OpsProof :8080", status: "ONLINE", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "tencent-vps3", role: "腾讯云扩展节点", status: "ONLINE", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "altare-sg", role: "Altare 新加坡机（离线，待查高负载）", status: "OFFLINE", lastCheck: "2026-12-19T18:45:27+08:00" }
+    ],
+    services: [
+      { name: "Fleet HQ", host: "100.x.x.x", port: 18769, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "Beszel (Hermes)", host: "100.x.x.x", port: 8091, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "Uptime-Kuma", host: "100.x.x.x", port: 3001, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "AIHOT", host: "100.x.x.x", port: 3200, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "公众号导出", host: "100.x.x.x", port: 3100, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "n8n", host: "100.x.x.x", port: 5678, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "CookieCloud", host: "100.x.x.x", port: 8088, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "OpsProof", host: "100.x.x.x", port: 8080, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "LiteLLM", host: "100.x.x.x", port: 4000, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "SearXNG", host: "100.x.x.x", port: 8089, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "Gatus (VPS)", host: "100.x.x.x", port: 8088, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" },
+      { name: "Beszel (VPS)", host: "100.x.x.x", port: 8090, status: "UP", lastCheck: "2026-12-19T18:45:27+08:00" }
+    ]
+  };
+
+  var space = window.space || {};
+  var storage = space.storage && typeof space.storage.get === "function" && typeof space.storage.set === "function" ? space.storage : null;
+
+  var current = deepClone(SNAPSHOT);
+
+  function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+  function isData(x) {
+    return x && typeof x === "object" && Array.isArray(x.nodes) && Array.isArray(x.services);
+  }
+  function formatTime(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+    var ui = space.ui;
+    if (ui && typeof ui.toast === "function") {
+      try { ui.toast(msg); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function latestCheck(data) {
+    var t = 0;
+    data.nodes.concat(data.services).forEach(function (r) {
+      var d = r && r.lastCheck ? new Date(r.lastCheck).getTime() : 0;
+      if (!isNaN(d) && d > t) t = d;
+    });
+    return t ? new Date(t) : null;
+  }
+
+  function render(data) {
+    var upNodes = data.nodes.filter(function (n) { return n.status === "ONLINE"; }).length;
+    var upSvc = data.services.filter(function (s) { return s.status === "UP"; }).length;
+
+    var kn = document.getElementById("kpi-nodes");
+    kn.innerHTML = "";
+    var span1 = document.createElement("span");
+    span1.textContent = upNodes + "/" + data.nodes.length;
+    span1.className = upNodes === data.nodes.length ? "ok" : "bad";
+    kn.appendChild(span1);
+    document.getElementById("kpi-nodes-sub").textContent =
+      upNodes === data.nodes.length ? "全部在线" : (data.nodes.length - upNodes) + " 台离线";
+
+    var ks = document.getElementById("kpi-services");
+    ks.innerHTML = "";
+    var span2 = document.createElement("span");
+    span2.textContent = upSvc + "/" + data.services.length;
+    span2.className = upSvc === data.services.length ? "ok" : "bad";
+    ks.appendChild(span2);
+    document.getElementById("kpi-services-sub").textContent =
+      upSvc === data.services.length ? "全部可用" : (data.services.length - upSvc) + " 项异常";
+
+    var lc = latestCheck(data);
+    document.getElementById("kpi-last").textContent = lc ? formatTime(lc.toISOString()) : "—";
+    document.getElementById("kpi-last-sub").textContent = data.updatedAt ? "快照更新 " + formatTime(data.updatedAt) : "";
+
+    document.getElementById("nodes-count").textContent = data.nodes.length + " 台";
+    document.getElementById("services-count").textContent = data.services.length + " 项";
+
+    var nodesBody = document.getElementById("nodes-body");
+    nodesBody.textContent = "";
+    data.nodes.forEach(function (n) {
+      var tr = document.createElement("tr");
+      var tdName = document.createElement("td"); tdName.className = "name"; tdName.textContent = n.name || "—";
+      var tdRole = document.createElement("td"); tdRole.className = "role"; tdRole.textContent = n.role || "";
+      var tdPill = document.createElement("td");
+      tdPill.appendChild(pill(n.status === "ONLINE" ? "ONLINE" : "OFFLINE", n.status === "ONLINE"));
+      var tdCheck = document.createElement("td"); tdCheck.className = "check"; tdCheck.textContent = formatTime(n.lastCheck);
+      tr.appendChild(tdName); tr.appendChild(tdRole); tr.appendChild(tdPill); tr.appendChild(tdCheck);
+      nodesBody.appendChild(tr);
+    });
+
+    var svcBody = document.getElementById("services-body");
+    svcBody.textContent = "";
+    data.services.forEach(function (s) {
+      var tr = document.createElement("tr");
+      var tdName = document.createElement("td"); tdName.className = "name"; tdName.textContent = s.name || "—";
+      var tdPort = document.createElement("td");
+      var portSpan = document.createElement("span"); portSpan.className = "port";
+      portSpan.textContent = (s.host ? s.host + ":" : ":") + (s.port != null ? s.port : "—");
+      tdPort.appendChild(portSpan);
+      var tdPill = document.createElement("td");
+      tdPill.appendChild(pill(s.status === "UP" ? "UP" : "DOWN", s.status === "UP"));
+      var tdCheck = document.createElement("td"); tdCheck.className = "check"; tdCheck.textContent = formatTime(s.lastCheck);
+      tr.appendChild(tdName); tr.appendChild(tdPort); tr.appendChild(tdPill); tr.appendChild(tdCheck);
+      svcBody.appendChild(tr);
+    });
+  }
+
+  function pill(text, ok) {
+    var el = document.createElement("span");
+    el.className = "pill " + (ok ? "up" : "down");
+    el.textContent = text;
+    return el;
+  }
+
+  function save(data, msg) {
+    current = data;
+    if (storage) {
+      try { Promise.resolve(storage.set(STORE_KEY, data)).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+    }
+    render(data);
+    if (msg) toast(msg);
+  }
+
+  document.getElementById("btn-mark").addEventListener("click", function () {
+    var now = new Date().toISOString();
+    var next = deepClone(current);
+    next.updatedAt = now;
+    next.nodes.forEach(function (n) { n.lastCheck = now; });
+    next.services.forEach(function (s) { s.lastCheck = now; });
+    save(next, storage ? "已标记巡检并写入本地存储" : "已标记巡检（本地预览，未持久化）");
+  });
+
+  document.getElementById("btn-edit").addEventListener("click", function () {
+    var art = space.artifact;
+    if (art && typeof art.handoff === "function") {
+      var p = art.handoff("edit-snapshot");
+      var done = function () { toast("已把快照交给智能体处理"); };
+      if (p && typeof p.then === "function") { p.then(done, function () { openEditor(); }); }
+      else { done(); }
+      return;
+    }
+    openEditor();
+  });
+
+  function openEditor() {
+    var area = document.getElementById("edit-area");
+    area.value = JSON.stringify(current, null, 2);
+    document.getElementById("overlay").classList.add("show");
+    area.focus();
+  }
+  document.getElementById("btn-cancel").addEventListener("click", function () {
+    document.getElementById("overlay").classList.remove("show");
+  });
+  document.getElementById("btn-save").addEventListener("click", function () {
+    var parsed;
+    try { parsed = JSON.parse(document.getElementById("edit-area").value); }
+    catch (e) { toast("JSON 格式错误，未保存"); return; }
+    if (!isData(parsed)) { toast("格式不完整：需要 nodes / services 数组"); return; }
+    document.getElementById("overlay").classList.remove("show");
+    save(parsed, "快照已保存");
+  });
+
+  (function init() {
+    function boot(stored) {
+      current = isData(stored) ? stored : deepClone(SNAPSHOT);
+      render(current);
+    }
+    if (!storage) { boot(null); return; }
+    try {
+      var p = storage.get(STORE_KEY);
+      if (p && typeof p.then === "function") {
+        p.then(function (v) { boot(v); }, function () { boot(null); });
+      } else { boot(p); }
+    } catch (e) { boot(null); }
+  })();
+
+  var ui = space.ui;
+  if (ui && typeof ui.title === "function") { try { ui.title("舰队状态板 · Fleet Status Board"); } catch (e) { /* ignore */ } }
+})();
+</script>
+</body>
+</html>

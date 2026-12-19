@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+dist-plugin/
+
+# assets/screenshot-*.png 建议提交（上架材料），不忽略
