@@ -1,8 +1,10 @@
 {
   "name": "fleet-status-board",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ops status board for a small server fleet: node and web-service health pills, KPI summary, and a locally stored snapshot you can re-stamp or edit. All shipped data is anonymized (placeholder IPs, no secrets).",
-  "author": { "name": "tom" },
+  "author": {
+    "name": "tom"
+  },
   "license": "MIT",
   "extensions": {
     "pro.mira": {
@@ -18,11 +20,17 @@
             "title": "Fleet Status Board",
             "titleZh": "舰队状态板",
             "ui": "pro.mira/ui/fleet-status.html",
-            "surfaces": ["desktop", "web"],
+            "surfaces": [
+              "desktop",
+              "web"
+            ],
             "minWidth": 720
           }
         ]
-      }
+      },
+      "permissions": [
+        "artifact:handoff"
+      ]
     }
   }
 }
