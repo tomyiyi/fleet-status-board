@@ -78,3 +78,7 @@ Tom 将在此目录补充实际运行截图，随后在清单里可加 `screensh
 ## License
 
 MIT
+
+---
+
+> **还没有 Mira？** 查看 [3 分钟上手 & 拿满 $15 新人礼指南](https://tomyiyi.github.io/mira-guide.html)（没邀请码只能领 $5，填 `3DBEVRV5` 多拿 $10，注册 7 天内可补填）。
